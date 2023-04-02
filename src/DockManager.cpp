@@ -133,6 +133,7 @@ struct DockManagerPrivate
 	CDockWidget::DockWidgetFeatures LockedDockWidgetFeatures;
 	QSharedPointer<ads::CDockComponentsFactory> ComponentFactory {ads::CDockComponentsFactory::factory()};
 	bool CurrentStylesheetDark;
+	QString StylesheetText;
 
 	/**
 	 * Private data constructor
@@ -190,6 +191,11 @@ struct DockManagerPrivate
 	void loadStylesheet();
 
 	/**
+	 * Load the stylesheet directly into a widget
+	 */
+	void loadStylesheetIntoWidget(QWidget* widget);
+
+	/**
 	 * Adds action to menu - optionally in sorted order
 	 */
 	void addActionToMenu(QAction* Action, QMenu* Menu, bool InsertSorted);
@@ -212,7 +218,6 @@ void DockManagerPrivate::loadStylesheet()
 		return;
 	}
 	initResource();
-	QString Result;
 	QString FileName = ":ads/stylesheets/";
 	FileName += CDockManager::testConfigFlag(CDockManager::FocusHighlighting)
 		? "focus_highlighting" : "default";
@@ -230,12 +235,16 @@ void DockManagerPrivate::loadStylesheet()
 	if (StyleSheetFile.open(QIODevice::ReadOnly))
 	{
 		QTextStream StyleSheetStream(&StyleSheetFile);
-		Result = StyleSheetStream.readAll();
+		StylesheetText = StyleSheetStream.readAll();
 		StyleSheetFile.close();
 	}
-	_this->setStyleSheet(Result);
+	_this->setStyleSheet(StylesheetText);
 }
 
+void DockManagerPrivate::loadStylesheetIntoWidget(QWidget* widget)
+{
+	widget->setStyleSheet(StylesheetText);
+}
 
 //============================================================================
 bool DockManagerPrivate::restoreContainer(int Index, CDockingStateReader& stream, bool Testing)
@@ -805,6 +814,15 @@ bool CDockManager::isLeavingMinimizedState() const
 //============================================================================
 void CDockManager::registerFloatingWidget(CFloatingDockContainer* FloatingWidget)
 {
+	if (!testConfigFlag(CDockManager::FloatingContainerIndependent))
+	{
+		FloatingWidget->setParent(this);
+	}
+	else
+	{
+		d->loadStylesheetIntoWidget(FloatingWidget);
+	}
+
 	d->FloatingWidgets.append(FloatingWidget);
 	Q_EMIT floatingWidgetCreated(FloatingWidget);
     ADS_PRINT("d->FloatingWidgets.count() " << d->FloatingWidgets.count());

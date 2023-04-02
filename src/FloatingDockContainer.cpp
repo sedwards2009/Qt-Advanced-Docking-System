@@ -626,9 +626,12 @@ void FloatingDockContainerPrivate::handleEscapeKey()
 // picking and steal the drop focus from the dock container during a
 // platform drag. The dock manager deletes the registered floating widgets
 // in its destructor, so the floating widget does not need a parent for
-// memory management.
+// memory management. Floating containers created while the
+// FloatingContainerIndependent flag is set are also left unparented so they
+// act as independent top-level windows.
 CFloatingDockContainer::CFloatingDockContainer(CDockManager *DockManager) :
-	tFloatingWidgetBase(internal::isWayland() ? nullptr : static_cast<QWidget*>(DockManager)),
+	tFloatingWidgetBase((internal::isWayland() || DockManager->testConfigFlag(CDockManager::FloatingContainerIndependent)) ? nullptr
+		: static_cast<QWidget*>(DockManager)),
 	d(new FloatingDockContainerPrivate(this))
 {
 	d->DockManager = DockManager;
