@@ -41,6 +41,7 @@ int main(int argc, char *argv[])
     QGuiApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
 #endif
 #endif
+    QApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
 	std::shared_ptr<int> b;
 	QApplication a(argc, argv);
 	a.setApplicationName("Advanced Docking System Demo");
@@ -54,9 +55,11 @@ int main(int argc, char *argv[])
 	mw.show();
 
 	QFile StyleSheetFile(":/adsdemo/app.css");
-	StyleSheetFile.open(QIODevice::ReadOnly);
-	QTextStream StyleSheetStream(&StyleSheetFile);
-	a.setStyleSheet(StyleSheetStream.readAll());
-	StyleSheetFile.close();
+	if (StyleSheetFile.open(QIODevice::ReadOnly))
+	{
+		QTextStream StyleSheetStream(&StyleSheetFile);
+		a.setStyleSheet(StyleSheetStream.readAll());
+		StyleSheetFile.close();
+	}
 	return a.exec();
 }

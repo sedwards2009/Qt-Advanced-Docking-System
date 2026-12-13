@@ -53,13 +53,14 @@ struct FloatingDragPreviewPrivate;
 class CDockingStateReader;
 class CAutoHideSideBar;
 class CAutoHideTab;
+class CDockSplitter;
 struct AutoHideTabPrivate;
 struct AutoHideDockContainerPrivate;
 
 
 /**
  * Container that manages a number of dock areas with single dock widgets
- * or tabyfied dock widgets in each area.
+ * or tabified dock widgets in each area.
  * Each window that support docking has a DockContainerWidget. That means
  * the main application window and all floating windows contain a 
  * DockContainerWidget instance.
@@ -85,6 +86,9 @@ private:
 	friend AutoHideDockContainerPrivate;
 	friend CAutoHideSideBar;
 
+private Q_SLOTS:
+	void removeFromDockManager();
+
 protected:
 	/**
 	 * Handles activation events to update zOrderIndex
@@ -92,16 +96,64 @@ protected:
 	virtual bool event(QEvent *e) override;
 
 	/**
+	 * The drag and drop events below implement docking of floating widgets
+	 * on Wayland, where CFloatingDockContainer::startPlatformDrag() executes
+	 * a compositor driven drag instead of the mouse tracked dragging that is
+	 * used on the other platforms.
+	 * Accepts the drag, if it transports a floating widget of the same
+	 * dock manager
+	 */
+	virtual void dragEnterEvent(QDragEnterEvent* e) override;
+
+	/**
+	 * Updates the drop overlays for the drag position
+	 */
+	virtual void dragMoveEvent(QDragMoveEvent* e) override;
+
+	/**
+	 * Hides the drop overlays, if the drag leaves this container
+	 */
+	virtual void dragLeaveEvent(QDragLeaveEvent* e) override;
+
+	/**
+	 * Docks the dragged floating widget into the drop area under the drop
+	 * position
+	 */
+	virtual void dropEvent(QDropEvent* e) override;
+
+	/**
+	 * Returns the floating widget transported by the given platform drag
+	 * and drop event, if the drag was started by this application and the
+	 * floating widget belongs to the given dock manager; otherwise nullptr.
+	 * The floating widget pointer from the mime data is only dereferenced
+	 * after it was found in the dock manager floating widget list, so drags
+	 * from other applications cannot inject an invalid pointer
+	 */
+	static CFloatingDockContainer* floatingWidgetFromDropEvent(QDropEvent* e,
+		CDockManager* DockManager);
+
+	/**
+	 * Configures and shows the container and dock area drop overlays for a
+	 * drag that hovers over TopContainer at the given global position.
+	 * Shared by the mouse tracked dragging (CFloatingDragPreview /
+	 * CFloatingDockContainer) and the Wayland platform drag and drop.
+	 * ContentPinnable is true, if the dragged content can be auto hidden.
+	 */
+	static void showDropOverlays(CDockManager* DockManager,
+		CDockContainerWidget* TopContainer, const QPoint& GlobalPos,
+		bool ContentPinnable);
+
+	/**
 	 * Access function for the internal root splitter
 	 */
-	QSplitter* rootSplitter() const;
+	CDockSplitter* rootSplitter() const;
 
 	/**
 	 * Creates and initializes a dockwidget auto hide container into the given area.
 	 * Initializing inserts the tabs into the side tab widget and hides it
 	 * Returns nullptr if you try and insert into an area where the configuration is not enabled
 	 */
-	CAutoHideDockContainer* createAndSetupAutoHideContainer(SideBarLocation area, CDockWidget* DockWidget);
+	CAutoHideDockContainer* createAndSetupAutoHideContainer(SideBarLocation area, CDockWidget* DockWidget, int TabIndex = -1);
 
 	/**
 	 * Helper function for creation of the root splitter
@@ -125,7 +177,8 @@ protected:
 	 * a nullptr, then the DropArea indicates the drop area in the given
 	 * TargetAreaWidget
 	 */
-	void dropWidget(QWidget* Widget, DockWidgetArea DropArea, CDockAreaWidget* TargetAreaWidget);
+	void dropWidget(QWidget* Widget, DockWidgetArea DropArea, CDockAreaWidget* TargetAreaWidget,
+		int TabIndex = -1);
 
 	/**
 	 * Adds the given dock area to this container widget
@@ -136,6 +189,11 @@ protected:
 	 * Removes the given dock area from this container
 	 */
 	void removeDockArea(CDockAreaWidget* area);
+
+	/**
+	 * Remove all dock areas and returns the list of removed dock areas
+	 */
+	QList<QPointer<CDockAreaWidget>> removeAllDockAreas();
 
 	/**
 	 * Saves the state into the given stream
@@ -212,7 +270,7 @@ public:
 	/**
 	 * Virtual Destructor
 	 */
-	virtual ~CDockContainerWidget();
+    ~CDockContainerWidget() override;
 
 	/**
 	 * Adds dockwidget into the given area.
@@ -322,7 +380,7 @@ public:
 	/**
 	 * Returns the side tab widget for the given area
 	 */
-	CAutoHideSideBar* sideTabBar(SideBarLocation area) const;
+	CAutoHideSideBar* autoHideSideBar(SideBarLocation area) const;
 
 
 	/**
