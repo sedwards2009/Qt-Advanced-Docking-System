@@ -36,6 +36,7 @@
 #include <QPixmap>
 #include <QStyle>
 #include <QMouseEvent>
+#include <QWindow>
 
 #include "ads_globals.h"
 #include "ElidingLabel.h"
@@ -60,7 +61,6 @@ struct FloatingWidgetTitleBarPrivate
 	tCloseButton *CloseButton = nullptr;
     tMaximizeButton* MaximizeButton = nullptr;
 	CFloatingDockContainer *FloatingWidget = nullptr;
-	eDragState DragState = DraggingInactive;
     QIcon MaximizeIcon;
     QIcon NormalIcon;
     bool Maximized = false;
@@ -184,9 +184,7 @@ void CFloatingWidgetTitleBar::mousePressEvent(QMouseEvent *ev)
 			return;
 		}
 
-		d->DragState = DraggingFloatingWidget;
-		d->FloatingWidget->startDragging(ev->pos(), d->FloatingWidget->size(),
-		    this);
+		d->FloatingWidget->window()->windowHandle()->startSystemMove();
 		return;
 	}
 	Super::mousePressEvent(ev);
@@ -194,50 +192,20 @@ void CFloatingWidgetTitleBar::mousePressEvent(QMouseEvent *ev)
 
 
 //============================================================================
-void CFloatingWidgetTitleBar::mouseReleaseEvent(QMouseEvent *ev)
-{
-	d->DragState = DraggingInactive;
-    if (d->FloatingWidget)
-    {
-		d->FloatingWidget->finishDragging();
-    }
-	Super::mouseReleaseEvent(ev);
-}
-
-
-//============================================================================
 void CFloatingWidgetTitleBar::mouseMoveEvent(QMouseEvent *ev)
 {
-	if (!(ev->buttons() & Qt::LeftButton) || DraggingInactive == d->DragState)
-	{
-		d->DragState = DraggingInactive;
-		// When not dragging, let the container handle cursor updates for resize edges.
-		// Forward the move event so the container can update the cursor shape.
-		QPoint containerPos = mapTo(d->FloatingWidget, ev->pos());
-		QMouseEvent* forwardedEvent = new QMouseEvent(
-			QEvent::MouseMove,
-			containerPos,
-			ev->globalPos(),
-			ev->button(),
-			ev->buttons(),
-			ev->modifiers()
-		);
-		QApplication::sendEvent(d->FloatingWidget, forwardedEvent);
-		Super::mouseMoveEvent(ev);
-		return;
-	}
-
-	// move floating window
-	if (DraggingFloatingWidget == d->DragState)
-	{
-		if(d->FloatingWidget->isMaximized())
-		{
-			d->FloatingWidget->showNormal(true);
-		}
-		d->FloatingWidget->moveFloating();
-		Super::mouseMoveEvent(ev);
-		return;
-	}
+	// Rebased note: the manual drag machinery has been replaced by
+	// startSystemMove(); only the upstream edge-resize cursor forwarding remains.
+	QPoint containerPos = mapTo(d->FloatingWidget, ev->pos());
+	QMouseEvent* forwardedEvent = new QMouseEvent(
+		QEvent::MouseMove,
+		containerPos,
+		ev->globalPos(),
+		ev->button(),
+		ev->buttons(),
+		ev->modifiers()
+	);
+	QApplication::sendEvent(d->FloatingWidget, forwardedEvent);
 	Super::mouseMoveEvent(ev);
 }
 
