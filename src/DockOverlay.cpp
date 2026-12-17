@@ -671,6 +671,7 @@ DockWidgetArea CDockOverlay::showOverlay(QWidget* target, const QPoint& GlobalPo
 void CDockOverlay::hideOverlay()
 {
 	hide();
+	resize(QSize(0, 0));
 	// Wayland: showOverlay() reparents this overlay (and its cross) into the
 	// top level window it is shown over. Reparent them back to the stable home
 	// window now that the overlay is hidden, so the dock-manager-owned overlay
