@@ -774,6 +774,9 @@ void CDockOverlay::hideEvent(QHideEvent* e)
 {
 	d->Cross->hide();
 	QFrame::hideEvent(e);
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+	window()->close();
+#endif
 }
 
 
