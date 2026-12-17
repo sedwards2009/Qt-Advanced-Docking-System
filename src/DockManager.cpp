@@ -241,6 +241,7 @@ void DockManagerPrivate::loadStylesheet()
 	_this->setStyleSheet(StylesheetText);
 }
 
+//============================================================================
 void DockManagerPrivate::loadStylesheetIntoWidget(QWidget* widget)
 {
 	widget->setStyleSheet(StylesheetText);
@@ -808,6 +809,14 @@ void CDockManager::endLeavingMinimizedState()
 bool CDockManager::isLeavingMinimizedState() const
 {
 	return d->IsLeavingMinimized;
+}
+
+
+//============================================================================
+void CDockManager::setStyleSheet(const QString& styleSheet)
+{
+	d->StylesheetText = styleSheet;
+	QWidget::setStyleSheet(styleSheet);
 }
 
 

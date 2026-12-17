@@ -745,6 +745,8 @@ public:
 	 */
 	static QString floatingContainersTitle();
 
+	void setStyleSheet(const QString& styleSheet);
+
     /**
      * This function sets the tool button style for the given dock widget state.
      * It is possible to switch the tool button style depending on the state.
