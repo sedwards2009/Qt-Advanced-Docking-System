@@ -1275,6 +1275,12 @@ void CFloatingDockContainer::finishDropOperation()
 	// dock widgets that shall not be toggled hidden.
 	d->AutoHideChildren = false;
 	hide();
+	// Rebased note: emit the lifecycle notification before scheduling
+	// the deferred deletion, matching hideAndDeleteLater() on the source branch
+	if (d->DockManager)
+	{
+		d->DockManager->notifyFloatingWidgetDelete(this);
+	}
 	// The floating widget will be deleted now. Ensure, that the destructor
 	// of the floating widget does not delete any dock areas that have been
 	// moved to a new container - simply remove all dock areas before deleting
