@@ -389,6 +389,7 @@ void DockAreaTitleBarPrivate::waylandPreviewMove(QMouseEvent* ev)
 		DockArea->autoHideDockContainer()->cleanupAndDelete();
 	}
 	auto FloatingDockContainer = new CFloatingDockContainer(DockArea);
+	FloatingDockContainer->init();
 	auto TopLevelDockWidget = FloatingDockContainer->topLevelDockWidget();
 	if (TopLevelDockWidget)
 	{

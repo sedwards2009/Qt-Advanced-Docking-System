@@ -370,6 +370,10 @@ static unsigned int zOrderCounterFloating = 0;
 struct FloatingDockContainerPrivate
 {
 	CFloatingDockContainer *_this;
+
+	CDockAreaWidget *InitDockArea;
+	CDockWidget *InitDockWidget;
+
 	CDockContainerWidget *DockContainer;
 	unsigned int zOrderIndex = ++zOrderCounterFloating;
 	QPointer<CDockManager> DockManager;
@@ -501,7 +505,8 @@ struct FloatingDockContainerPrivate
 //============================================================================
 FloatingDockContainerPrivate::FloatingDockContainerPrivate(
     CFloatingDockContainer *_public)
-    : _this(_public), DockContainer(nullptr)
+    : _this(_public), InitDockWidget(nullptr), InitDockArea(nullptr),
+      DockContainer(nullptr)
 {}
 
 //============================================================================
@@ -635,14 +640,34 @@ CFloatingDockContainer::CFloatingDockContainer(CDockManager *DockManager) :
 	d(new FloatingDockContainerPrivate(this))
 {
 	d->DockManager = DockManager;
-	d->DockContainer = new CDockContainerWidget(DockManager, this);
+}
+
+
+//============================================================================
+CFloatingDockContainer::CFloatingDockContainer(CDockAreaWidget *DockArea) :
+	CFloatingDockContainer(DockArea->dockManager())
+{
+	d->InitDockArea = DockArea;
+}
+
+//============================================================================
+CFloatingDockContainer::CFloatingDockContainer(CDockWidget *DockWidget) :
+	CFloatingDockContainer(DockWidget->dockManager())
+{
+	d->InitDockWidget = DockWidget;
+}
+
+//============================================================================
+void CFloatingDockContainer::init()
+{
+	d->DockContainer = new CDockContainerWidget(d->DockManager, this);
 	connect(d->DockContainer, SIGNAL(dockAreasAdded()), this,
 	    SLOT(onDockAreasAddedOrRemoved()));
 	connect(d->DockContainer, SIGNAL(dockAreasRemoved()), this,
 	    SLOT(onDockAreasAddedOrRemoved()));
 
 	Qt::WindowFlags min_max_button_hint = Qt::WindowMaximizeButtonHint;
-	if (DockManager->testConfigFlag(CDockManager::FloatingContainerIndependent))
+	if (d->DockManager->testConfigFlag(CDockManager::FloatingContainerIndependent))
 	{
 		min_max_button_hint = Qt::WindowMinMaxButtonsHint;
 	}
@@ -727,45 +752,47 @@ CFloatingDockContainer::CFloatingDockContainer(CDockManager *DockManager) :
 	// changes while the widget is already floating.
 	if (internal::isWayland())
 	{
-		const QString StyleSheet = waylandInheritedStyleSheet(DockManager);
+		const QString StyleSheet = waylandInheritedStyleSheet(d->DockManager);
 		if (!StyleSheet.isEmpty())
 		{
 			setStyleSheet(StyleSheet);
 		}
 	}
 
-	DockManager->registerFloatingWidget(this);
+	d->DockManager->registerFloatingWidget(this);
+
+	// The dock area / dock widget attachment is deferred here instead of
+	// happening in the delegated constructors, because "this" must be a
+	// fully constructed object for subclassing (virtual member functions
+	// are called during construction before it is complete).
+	if (d->InitDockArea)
+	{
+		d->DockContainer->addDockArea(d->InitDockArea);
+
+		auto TopLevelDockWidget = topLevelDockWidget();
+		if (TopLevelDockWidget)
+		{
+			TopLevelDockWidget->emitTopLevelChanged(true);
+		}
+
+		d->DockManager->notifyWidgetOrAreaRelocation(d->InitDockArea);
+		d->InitDockArea = nullptr;
+	}
+
+	if (d->InitDockWidget)
+	{
+		d->DockContainer->addDockWidget(CenterDockWidgetArea, d->InitDockWidget);
+
+		auto TopLevelDockWidget = topLevelDockWidget();
+		if (TopLevelDockWidget)
+		{
+			TopLevelDockWidget->emitTopLevelChanged(true);
+		}
+
+		d->DockManager->notifyWidgetOrAreaRelocation(d->InitDockWidget);
+		d->InitDockWidget = nullptr;
+	}
 }
-
-//============================================================================
-CFloatingDockContainer::CFloatingDockContainer(CDockAreaWidget *DockArea) :
-	CFloatingDockContainer(DockArea->dockManager())
-{
-	d->DockContainer->addDockArea(DockArea);
-
-    auto TopLevelDockWidget = topLevelDockWidget();
-    if (TopLevelDockWidget)
-    {
-    	TopLevelDockWidget->emitTopLevelChanged(true);
-    }
-
-    d->DockManager->notifyWidgetOrAreaRelocation(DockArea);
-}
-
-//============================================================================
-CFloatingDockContainer::CFloatingDockContainer(CDockWidget *DockWidget) :
-	CFloatingDockContainer(DockWidget->dockManager())
-{
-	d->DockContainer->addDockWidget(CenterDockWidgetArea, DockWidget);
-    auto TopLevelDockWidget = topLevelDockWidget();
-    if (TopLevelDockWidget)
-    {
-    	TopLevelDockWidget->emitTopLevelChanged(true);
-    }
-
-    d->DockManager->notifyWidgetOrAreaRelocation(DockWidget);
-}
-
 
 //============================================================================
 CFloatingDockContainer::~CFloatingDockContainer()
