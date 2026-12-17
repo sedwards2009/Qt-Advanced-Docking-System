@@ -728,6 +728,8 @@ void CFloatingDockContainer::init()
 		connect(d->TitleBar, SIGNAL(closeRequested()), SLOT(close()));
 		connect(d->TitleBar, &CFloatingWidgetTitleBar::maximizeRequested,
 				this, &CFloatingDockContainer::onMaximizeRequest);
+		connect(d->TitleBar, &CFloatingWidgetTitleBar::minimizeRequested,
+				this, &CFloatingDockContainer::onMinimizeRequest);
 	}
 	setMouseTracking(true);
 	d->DockContainer->installEventFilter(this);
@@ -1702,6 +1704,12 @@ void CFloatingDockContainer::onMaximizeRequest()
 	{
 		showMaximized();
 	}
+}
+
+//============================================================================
+void CFloatingDockContainer::onMinimizeRequest()
+{
+	showMinimized();
 }
 
 
