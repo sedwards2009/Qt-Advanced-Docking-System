@@ -374,6 +374,8 @@ struct FloatingDockContainerPrivate
 	CDockAreaWidget *InitDockArea;
 	CDockWidget *InitDockWidget;
 
+	CDockWidget *focusedDockWidget = nullptr;
+
 	CDockContainerWidget *DockContainer;
 	unsigned int zOrderIndex = ++zOrderCounterFloating;
 	QPointer<CDockManager> DockManager;
@@ -809,6 +811,22 @@ CFloatingDockContainer::~CFloatingDockContainer()
 	delete d;
 }
 
+//============================================================================
+void CFloatingDockContainer::setFocusedDockWidget(CDockWidget* dockWidget)
+{
+	ADS_PRINT("CFloatingDockContainer::setFocusedDockWidget()" << dockWidget);
+	d->focusedDockWidget = dockWidget;
+	if (dockWidget)
+	{
+		d->reflectCurrentWidget(dockWidget);
+	}
+}
+
+//============================================================================
+CDockWidget* CFloatingDockContainer::getFocusedDockWidget() const
+{
+	return d->focusedDockWidget;
+}
 
 //============================================================================
 void CFloatingDockContainer::deleteContent()
@@ -1200,12 +1218,17 @@ void CFloatingDockContainer::updateWindowTitle()
 		{
 			d->reflectCurrentWidget(CurrentWidget);
 		}
+		return;
 	}
-	else
+
+	if (d->focusedDockWidget)
 	{
-		d->setWindowTitle(FloatingDockContainerPrivate::floatingContainersTitle());
-		setWindowIcon(QApplication::windowIcon());
+		d->reflectCurrentWidget(d->focusedDockWidget);
+		return;
 	}
+
+	d->setWindowTitle(FloatingDockContainerPrivate::floatingContainersTitle());
+	setWindowIcon(QApplication::windowIcon());
 }
 
 //============================================================================
