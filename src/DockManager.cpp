@@ -257,7 +257,7 @@ bool DockManagerPrivate::restoreContainer(int Index, CDockingStateReader& stream
 	bool Result = false;
 	if (Index >= Containers.count())
 	{
-		CFloatingDockContainer* FloatingWidget = new CFloatingDockContainer(_this);
+		CFloatingDockContainer* FloatingWidget = _this->componentsFactory()->createCFloatingDockContainer(_this);
 		Result = FloatingWidget->restoreState(stream, Testing);
 	}
 	else

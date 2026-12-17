@@ -312,7 +312,7 @@ IFloatingWidget* DockAreaTitleBarPrivate::makeAreaFloating(const QPoint& Offset,
         {
             DockArea->autoHideDockContainer()->cleanupAndDelete();
         }
-		FloatingWidget = FloatingDockContainer = new CFloatingDockContainer(DockArea);
+		FloatingWidget = FloatingDockContainer = componentsFactory()->createCFloatingDockContainer(DockArea);
 	}
 	else
 	{

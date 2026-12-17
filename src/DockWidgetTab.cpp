@@ -31,6 +31,7 @@
 #include <AutoHideDockContainer.h>
 #include "FloatingDragPreview.h"
 #include "ElidingLabel.h"
+#include "DockComponentsFactory.h"
 #include "DockWidgetTab.h"
 
 #include <QBoxLayout>
@@ -126,6 +127,14 @@ struct DockWidgetTabPrivate
 	}
 
 	/**
+	 * Convenience function for access to dock manager components factory
+	 */
+	QSharedPointer<ads::CDockComponentsFactory> componentsFactory() const
+	{
+		return DockWidget ? DockWidget->dockManager()->componentsFactory() : CDockComponentsFactory::factory();
+	}
+
+	/**
 	 * Creates the close button as QPushButton or as QToolButton
 	 */
 	QAbstractButton* createCloseButton() const
@@ -172,7 +181,7 @@ struct DockWidgetTabPrivate
 	{
 		if (CreateContainer)
 		{
-			return new CFloatingDockContainer(Widget);
+			return componentsFactory()->createCFloatingDockContainer(Widget);
 		}
 		else
 		{
