@@ -610,6 +610,14 @@ void CDockWidgetTab::mouseMoveEvent(QMouseEvent* ev)
 //============================================================================
 void CDockWidgetTab::contextMenuEvent(QContextMenuEvent* ev)
 {
+	if (d->isDraggingState(DraggingFloatingWidget))
+	{
+		ev->accept();
+		return;
+	}
+
+	d->saveDragStartMousePosition(ev->globalPos());
+
 	if (!d->Features.testFlag(CDockWidgetTab::DockWidgetTabContextMenu))
 	{
 		Super::contextMenuEvent(ev);
@@ -617,13 +625,8 @@ void CDockWidgetTab::contextMenuEvent(QContextMenuEvent* ev)
 	}
 
 	ev->accept();
-	if (d->isDraggingState(DraggingFloatingWidget))
-	{
-		return;
-	}
 
     auto Menu = buildContextMenu(nullptr);
-	d->saveDragStartMousePosition(ev->globalPos());
 	Menu->exec(ev->globalPos());
 }
 
