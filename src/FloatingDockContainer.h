@@ -369,6 +369,11 @@ public:
     QList<CDockWidget*> dockWidgets() const;
 
 	/**
+	 * This function hides the floating bar instantely and delete it later.
+	 */
+	void hideAndDeleteLater();
+
+	/**
 	 * This function hides the floating widget instantly and delete it later.
 	 */
 	void finishDropOperation();
