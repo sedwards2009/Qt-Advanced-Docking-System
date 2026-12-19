@@ -18,6 +18,7 @@
 #include "DockAreaTitleBar.h"
 #include "DockWidget.h"
 #include "DockAreaWidget.h"
+#include "FloatingDockContainer.h"
 
 namespace ads
 {
@@ -49,6 +50,33 @@ CDockAreaTabBar* CDockComponentsFactory::createDockAreaTabBar(CDockAreaWidget* D
 CDockAreaTitleBar* CDockComponentsFactory::createDockAreaTitleBar(CDockAreaWidget* DockArea) const
 {
 	return new CDockAreaTitleBar(DockArea);
+}
+
+
+//============================================================================
+CFloatingDockContainer* CDockComponentsFactory::createCFloatingDockContainer(CDockManager* DockManager) const
+{
+	CFloatingDockContainer* result = new CFloatingDockContainer(DockManager);
+	result->init();
+	return result;
+}
+
+
+//============================================================================
+CFloatingDockContainer* CDockComponentsFactory::createCFloatingDockContainer(CDockAreaWidget* DockArea) const
+{
+	CFloatingDockContainer* result = new CFloatingDockContainer(DockArea);
+	result->init();
+	return result;
+}
+
+
+//============================================================================
+CFloatingDockContainer* CDockComponentsFactory::createCFloatingDockContainer(CDockWidget* DockWidget) const
+{
+	CFloatingDockContainer* result = new CFloatingDockContainer(DockWidget);
+	result->init();
+	return result;
 }
 
 

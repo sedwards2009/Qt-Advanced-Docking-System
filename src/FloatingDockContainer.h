@@ -105,6 +105,11 @@ public:
 class ADS_EXPORT CFloatingDockContainer : public tFloatingWidgetBase, public IFloatingWidget
 {
 	Q_OBJECT
+public:
+	Q_PROPERTY(CDockWidget* FocusedDockWidget READ getFocusedDockWidget WRITE setFocusedDockWidget)
+	void setFocusedDockWidget(CDockWidget *dockWidget);
+	CDockWidget *getFocusedDockWidget() const;
+
 private:
 	FloatingDockContainerPrivate* d; ///< private data (pimpl)
 	friend struct FloatingDockContainerPrivate;
@@ -264,6 +269,8 @@ public:
 	 */
 	CFloatingDockContainer(CDockWidget* DockWidget);
 
+	virtual void init();
+
 	/**
 	 * Virtual Destructor
 	 */
@@ -367,6 +374,11 @@ public:
     QList<CDockWidget*> dockWidgets() const;
 
 	/**
+	 * This function hides the floating bar instantely and delete it later.
+	 */
+	void hideAndDeleteLater();
+
+	/**
 	 * This function hides the floating widget instantly and delete it later.
 	 */
 	void finishDropOperation();
@@ -382,6 +394,11 @@ public:
 	 * Maximize or normalize the container size.
      */
     void onMaximizeRequest();
+
+    /**
+	 * This is a function that responds to FloatingWidgetTitleBar::minimizeRequest()
+     */
+    void onMinimizeRequest();
 
 	/**
 	 * Normalize (Unmaximize) the window.

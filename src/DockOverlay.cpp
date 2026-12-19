@@ -671,6 +671,7 @@ DockWidgetArea CDockOverlay::showOverlay(QWidget* target, const QPoint& GlobalPo
 void CDockOverlay::hideOverlay()
 {
 	hide();
+	resize(QSize(0, 0));
 	// Wayland: showOverlay() reparents this overlay (and its cross) into the
 	// top level window it is shown over. Reparent them back to the stable home
 	// window now that the overlay is hidden, so the dock-manager-owned overlay
@@ -773,6 +774,15 @@ void CDockOverlay::hideEvent(QHideEvent* e)
 {
 	d->Cross->hide();
 	QFrame::hideEvent(e);
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+	// Only close ourselves when this overlay really is its own (stray frameless)
+	// window. When it has been reparented into an application window during a
+	// Wayland drag preview, window() IS that real window - closing it would
+	// hide/destroy all dock widgets of the container via closeEvent().
+	if (!parentWidget()) {
+		window()->close();
+	}
+#endif
 }
 
 

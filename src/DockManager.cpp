@@ -1,17 +1,17 @@
 /*******************************************************************************
 ** Qt Advanced Docking System
 ** Copyright (C) 2017 Uwe Kindler
-** 
+**
 ** This library is free software; you can redistribute it and/or
 ** modify it under the terms of the GNU Lesser General Public
 ** License as published by the Free Software Foundation; either
 ** version 2.1 of the License, or (at your option) any later version.
-** 
+**
 ** This library is distributed in the hope that it will be useful,
 ** but WITHOUT ANY WARRANTY; without even the implied warranty of
 ** MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
 ** Lesser General Public License for more details.
-** 
+**
 ** You should have received a copy of the GNU Lesser General Public
 ** License along with this library; If not, see <http://www.gnu.org/licenses/>.
 ******************************************************************************/
@@ -133,6 +133,7 @@ struct DockManagerPrivate
 	CDockWidget::DockWidgetFeatures LockedDockWidgetFeatures;
 	QSharedPointer<ads::CDockComponentsFactory> ComponentFactory {ads::CDockComponentsFactory::factory()};
 	bool CurrentStylesheetDark;
+	QString StylesheetText;
 
 	/**
 	 * Private data constructor
@@ -190,6 +191,11 @@ struct DockManagerPrivate
 	void loadStylesheet();
 
 	/**
+	 * Load the stylesheet directly into a widget
+	 */
+	void loadStylesheetIntoWidget(QWidget* widget);
+
+	/**
 	 * Adds action to menu - optionally in sorted order
 	 */
 	void addActionToMenu(QAction* Action, QMenu* Menu, bool InsertSorted);
@@ -212,7 +218,6 @@ void DockManagerPrivate::loadStylesheet()
 		return;
 	}
 	initResource();
-	QString Result;
 	QString FileName = ":ads/stylesheets/";
 	FileName += CDockManager::testConfigFlag(CDockManager::FocusHighlighting)
 		? "focus_highlighting" : "default";
@@ -230,12 +235,17 @@ void DockManagerPrivate::loadStylesheet()
 	if (StyleSheetFile.open(QIODevice::ReadOnly))
 	{
 		QTextStream StyleSheetStream(&StyleSheetFile);
-		Result = StyleSheetStream.readAll();
+		StylesheetText = StyleSheetStream.readAll();
 		StyleSheetFile.close();
 	}
-	_this->setStyleSheet(Result);
+	_this->setStyleSheet(StylesheetText);
 }
 
+//============================================================================
+void DockManagerPrivate::loadStylesheetIntoWidget(QWidget* widget)
+{
+	widget->setStyleSheet(StylesheetText);
+}
 
 //============================================================================
 bool DockManagerPrivate::restoreContainer(int Index, CDockingStateReader& stream, bool Testing)
@@ -248,7 +258,7 @@ bool DockManagerPrivate::restoreContainer(int Index, CDockingStateReader& stream
 	bool Result = false;
 	if (Index >= Containers.count())
 	{
-		CFloatingDockContainer* FloatingWidget = new CFloatingDockContainer(_this);
+		CFloatingDockContainer* FloatingWidget = _this->componentsFactory()->createCFloatingDockContainer(_this);
 		Result = FloatingWidget->restoreState(stream, Testing);
 	}
 	else
@@ -682,6 +692,11 @@ void CDockManager::setComponentsFactory(QSharedPointer<ads::CDockComponentsFacto
 //============================================================================
 bool CDockManager::eventFilter(QObject *obj, QEvent *e)
 {
+	if (testConfigFlag(CDockManager::FloatingContainerIndependent))
+	{
+		return Super::eventFilter(obj, e);
+	}
+
 #if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
 	// Emulate Qt:Tool behaviour.
 	// Required because on some WMs Tool windows can't be maximized.
@@ -798,8 +813,25 @@ bool CDockManager::isLeavingMinimizedState() const
 
 
 //============================================================================
+void CDockManager::setStyleSheet(const QString& styleSheet)
+{
+	d->StylesheetText = styleSheet;
+	QWidget::setStyleSheet(styleSheet);
+}
+
+
+//============================================================================
 void CDockManager::registerFloatingWidget(CFloatingDockContainer* FloatingWidget)
 {
+	if (!testConfigFlag(CDockManager::FloatingContainerIndependent))
+	{
+		FloatingWidget->setParent(this);
+	}
+	else
+	{
+		d->loadStylesheetIntoWidget(FloatingWidget);
+	}
+
 	d->FloatingWidgets.append(FloatingWidget);
 	Q_EMIT floatingWidgetCreated(FloatingWidget);
     ADS_PRINT("d->FloatingWidgets.count() " << d->FloatingWidgets.count());
@@ -958,7 +990,7 @@ CFloatingDockContainer* CDockManager::addDockWidgetFloating(CDockWidget* Dockwid
 	}
 
 	Dockwidget->setDockManager(this);
-	CFloatingDockContainer* FloatingWidget = new CFloatingDockContainer(Dockwidget);
+	CFloatingDockContainer* FloatingWidget = componentsFactory()->createCFloatingDockContainer(Dockwidget);
 	FloatingWidget->resize(Dockwidget->size());
 	if (isVisible())
 	{
@@ -1442,6 +1474,13 @@ void CDockManager::notifyFloatingWidgetDrop(CFloatingDockContainer* FloatingWidg
 	{
 		d->FocusController->notifyFloatingWidgetDrop(FloatingWidget);
 	}
+}
+
+
+//===========================================================================
+void CDockManager::notifyFloatingWidgetDelete(CFloatingDockContainer* FloatingWidget)
+{
+	Q_EMIT this->floatingWidgetAboutToBeRemoved(FloatingWidget);
 }
 
 

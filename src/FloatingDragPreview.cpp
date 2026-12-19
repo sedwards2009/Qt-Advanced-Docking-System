@@ -20,6 +20,7 @@
 #include "DockWidget.h"
 #include "DockAreaWidget.h"
 #include "DockManager.h"
+#include "DockComponentsFactory.h"
 #include "DockContainerWidget.h"
 #include "DockOverlay.h"
 #include "AutoHideDockContainer.h"
@@ -45,6 +46,14 @@ struct FloatingDragPreviewPrivate
 	bool Hidden = false;
 	QPixmap ContentPreviewPixmap;
 	bool Canceled = false;
+
+	/**
+	 * Convenience function for access to dock manager components factory
+	 */
+	QSharedPointer<ads::CDockComponentsFactory> componentsFactory() const
+	{
+		return DockManager ? DockManager->componentsFactory() : CDockComponentsFactory::factory();
+	}
 
 	// Wayland hybrid drag: during the in-window phase, hit-testing and overlays
 	// are confined to this container and driven by an explicit, event-supplied
@@ -286,11 +295,11 @@ void FloatingDragPreviewPrivate::createFloatingWidget()
 
 	if (DockWidget && DockWidget->features().testFlag(CDockWidget::DockWidgetFloatable))
 	{
-		FloatingWidget = new CFloatingDockContainer(DockWidget);
+		FloatingWidget = componentsFactory()->createCFloatingDockContainer(DockWidget);
 	}
 	else if (DockArea && DockArea->features().testFlag(CDockWidget::DockWidgetFloatable))
 	{
-		FloatingWidget = new CFloatingDockContainer(DockArea);
+		FloatingWidget = componentsFactory()->createCFloatingDockContainer(DockArea);
 	}
 
 	if (FloatingWidget)

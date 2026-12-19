@@ -154,6 +154,11 @@ protected:
 	void notifyFloatingWidgetDrop(CFloatingDockContainer* FloatingWidget);
 
 	/**
+	 * This method must be called just before destroying a floating widget.
+	 */
+	void notifyFloatingWidgetDelete(CFloatingDockContainer* FloatingWidget);
+
+	/**
 	 * Show the floating widgets that has been created floating
 	 */
 	virtual void showEvent(QShowEvent *event) override;
@@ -199,7 +204,9 @@ public:
 	 * settings.
 	 * Set the dock manager flags, before you create the dock manager instance.
 	 */
-	enum eConfigFlag
+	// rebase note: underlying type is pinned to quint64 because the config flags of this
+	// replay use bits above 31 (see DockWidgetTabContextMenu / DockWidgetTabTitle)
+	enum eConfigFlag : quint64
 	{
 		ActiveTabHasCloseButton = 0x0001,    //!< If this flag is set, the active tab in a tab area has a close button
 		DockAreaHasCloseButton = 0x0002,     //!< If the flag is set each dock area has a close button
@@ -233,6 +240,9 @@ public:
 														 //!< If neither this nor FloatingContainerForceNativeTitleBar is set (the default) native titlebars are used except on known bad systems.
 														 //! Users can overwrite this by setting the environment variable ADS_UseNativeTitle to "1" or "0".
 		MiddleMouseButtonClosesTab = 0x2000000, //! If the flag is set, the user can use the mouse middle button to close the tab under the mouse
+		FloatingContainerIndependent = 0x200,	//! Treat floating containers as independent windows (rebase note: original 0x4000000 bit is taken by DisableTabTextEliding)
+		DockWidgetTabContextMenu =   0x100000000,	//! Show context menu on tabs (rebase note: original 0x8000000 bit is taken by ShowTabTextOnlyForActiveTab; no free single bits below 32 remain)
+		DockWidgetTabTitle =          0x200000000,	//! Show the tab label text (rebase note: original 0x10000000 bit is taken by DoubleClickUndocksWidget; no free single bits below 32 remain)
 		DisableTabTextEliding =      0x4000000, //! Set this flag to disable eliding of tab texts in dock area tabs
 		ShowTabTextOnlyForActiveTab =0x8000000, //! Set this flag to show label texts in dock area tabs only for active tabs
 		DoubleClickUndocksWidget = 0x10000000, //!< If the flag is set, a double click on a tab undocks the widget
@@ -249,7 +259,9 @@ public:
 		                  | ActiveTabHasCloseButton
 		                  | XmlCompressionEnabled
 		                  | FloatingContainerHasWidgetTitle
-		                  | DoubleClickUndocksWidget, ///< default base configuration settings
+		                  | DoubleClickUndocksWidget
+						  | DockWidgetTabContextMenu
+						  | DockWidgetTabTitle, ///< default base configuration settings
 
         DefaultOpaqueConfig = DefaultBaseConfig
 		                    | OpaqueSplitterResize
@@ -733,6 +745,8 @@ public:
 	 */
 	static QString floatingContainersTitle();
 
+	void setStyleSheet(const QString& styleSheet);
+
     /**
      * This function sets the tool button style for the given dock widget state.
      * It is possible to switch the tool button style depending on the state.
@@ -875,12 +889,24 @@ Q_SIGNALS:
 	 */
 	void floatingWidgetCreated(ads::CFloatingDockContainer* FloatingWidget);
 
+	/**
+	 * This signal is emitted just before a floating widget is destroyed.
+	 */
+	void floatingWidgetAboutToBeRemoved(ads::CFloatingDockContainer* FloatingWidget);
+
     /**
      * This signal is emitted, if a new DockArea has been created.
      * An application can use this signal to set custom icons or custom
      * tooltips for the DockArea buttons.
      */
     void dockAreaCreated(ads::CDockAreaWidget* DockArea);
+
+	/**
+	 * This signal is emitted just before a DockArea is removed and
+	 * deleted.
+	 */
+	void dockAreaAboutToBeRemoved(ads::CDockAreaWidget* DockArea);
+
 
     /**
      * This signal is emitted if a dock widget has been added to this

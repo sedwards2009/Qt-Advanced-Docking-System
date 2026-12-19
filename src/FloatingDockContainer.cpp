@@ -370,6 +370,12 @@ static unsigned int zOrderCounterFloating = 0;
 struct FloatingDockContainerPrivate
 {
 	CFloatingDockContainer *_this;
+
+	CDockAreaWidget *InitDockArea;
+	CDockWidget *InitDockWidget;
+
+	CDockWidget *focusedDockWidget = nullptr;
+
 	CDockContainerWidget *DockContainer;
 	unsigned int zOrderIndex = ++zOrderCounterFloating;
 	QPointer<CDockManager> DockManager;
@@ -501,7 +507,8 @@ struct FloatingDockContainerPrivate
 //============================================================================
 FloatingDockContainerPrivate::FloatingDockContainerPrivate(
     CFloatingDockContainer *_public)
-    : _this(_public), DockContainer(nullptr)
+    : _this(_public), InitDockWidget(nullptr), InitDockArea(nullptr),
+      DockContainer(nullptr)
 {}
 
 //============================================================================
@@ -626,17 +633,46 @@ void FloatingDockContainerPrivate::handleEscapeKey()
 // picking and steal the drop focus from the dock container during a
 // platform drag. The dock manager deletes the registered floating widgets
 // in its destructor, so the floating widget does not need a parent for
-// memory management.
+// memory management. Floating containers created while the
+// FloatingContainerIndependent flag is set are also left unparented so they
+// act as independent top-level windows.
 CFloatingDockContainer::CFloatingDockContainer(CDockManager *DockManager) :
-	tFloatingWidgetBase(internal::isWayland() ? nullptr : static_cast<QWidget*>(DockManager)),
+	tFloatingWidgetBase((internal::isWayland() || DockManager->testConfigFlag(CDockManager::FloatingContainerIndependent)) ? nullptr
+		: static_cast<QWidget*>(DockManager)),
 	d(new FloatingDockContainerPrivate(this))
 {
 	d->DockManager = DockManager;
-	d->DockContainer = new CDockContainerWidget(DockManager, this);
+}
+
+
+//============================================================================
+CFloatingDockContainer::CFloatingDockContainer(CDockAreaWidget *DockArea) :
+	CFloatingDockContainer(DockArea->dockManager())
+{
+	d->InitDockArea = DockArea;
+}
+
+//============================================================================
+CFloatingDockContainer::CFloatingDockContainer(CDockWidget *DockWidget) :
+	CFloatingDockContainer(DockWidget->dockManager())
+{
+	d->InitDockWidget = DockWidget;
+}
+
+//============================================================================
+void CFloatingDockContainer::init()
+{
+	d->DockContainer = new CDockContainerWidget(d->DockManager, this);
 	connect(d->DockContainer, SIGNAL(dockAreasAdded()), this,
 	    SLOT(onDockAreasAddedOrRemoved()));
 	connect(d->DockContainer, SIGNAL(dockAreasRemoved()), this,
 	    SLOT(onDockAreasAddedOrRemoved()));
+
+	Qt::WindowFlags min_max_button_hint = Qt::WindowMaximizeButtonHint;
+	if (d->DockManager->testConfigFlag(CDockManager::FloatingContainerIndependent))
+	{
+		min_max_button_hint = Qt::WindowMinMaxButtonsHint;
+	}
 
 #if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
 	setWidget(d->DockContainer);
@@ -681,7 +717,7 @@ CFloatingDockContainer::CFloatingDockContainer(CDockManager *DockManager) :
 	if (native_window)
 	{
 		setTitleBarWidget(new QWidget());
-		setWindowFlags(Qt::Window | Qt::WindowMaximizeButtonHint | Qt::CustomizeWindowHint | Qt::WindowCloseButtonHint);
+		setWindowFlags(Qt::Window | min_max_button_hint | Qt::CustomizeWindowHint | Qt::WindowCloseButtonHint);
 	}
 	else
 	{
@@ -692,12 +728,14 @@ CFloatingDockContainer::CFloatingDockContainer(CDockManager *DockManager) :
 		connect(d->TitleBar, SIGNAL(closeRequested()), SLOT(close()));
 		connect(d->TitleBar, &CFloatingWidgetTitleBar::maximizeRequested,
 				this, &CFloatingDockContainer::onMaximizeRequest);
+		connect(d->TitleBar, &CFloatingWidgetTitleBar::minimizeRequested,
+				this, &CFloatingDockContainer::onMinimizeRequest);
 	}
 	setMouseTracking(true);
 	d->DockContainer->installEventFilter(this);
 #else
 	setWindowFlags(
-	    Qt::Window | Qt::WindowMaximizeButtonHint | Qt::WindowCloseButtonHint);
+	    Qt::Window | min_max_button_hint | Qt::WindowCloseButtonHint);
 	QBoxLayout *l = new QBoxLayout(QBoxLayout::TopToBottom);
 	l->setContentsMargins(0, 0, 0, 0);
 	l->setSpacing(0);
@@ -718,45 +756,47 @@ CFloatingDockContainer::CFloatingDockContainer(CDockManager *DockManager) :
 	// changes while the widget is already floating.
 	if (internal::isWayland())
 	{
-		const QString StyleSheet = waylandInheritedStyleSheet(DockManager);
+		const QString StyleSheet = waylandInheritedStyleSheet(d->DockManager);
 		if (!StyleSheet.isEmpty())
 		{
 			setStyleSheet(StyleSheet);
 		}
 	}
 
-	DockManager->registerFloatingWidget(this);
+	d->DockManager->registerFloatingWidget(this);
+
+	// The dock area / dock widget attachment is deferred here instead of
+	// happening in the delegated constructors, because "this" must be a
+	// fully constructed object for subclassing (virtual member functions
+	// are called during construction before it is complete).
+	if (d->InitDockArea)
+	{
+		d->DockContainer->addDockArea(d->InitDockArea);
+
+		auto TopLevelDockWidget = topLevelDockWidget();
+		if (TopLevelDockWidget)
+		{
+			TopLevelDockWidget->emitTopLevelChanged(true);
+		}
+
+		d->DockManager->notifyWidgetOrAreaRelocation(d->InitDockArea);
+		d->InitDockArea = nullptr;
+	}
+
+	if (d->InitDockWidget)
+	{
+		d->DockContainer->addDockWidget(CenterDockWidgetArea, d->InitDockWidget);
+
+		auto TopLevelDockWidget = topLevelDockWidget();
+		if (TopLevelDockWidget)
+		{
+			TopLevelDockWidget->emitTopLevelChanged(true);
+		}
+
+		d->DockManager->notifyWidgetOrAreaRelocation(d->InitDockWidget);
+		d->InitDockWidget = nullptr;
+	}
 }
-
-//============================================================================
-CFloatingDockContainer::CFloatingDockContainer(CDockAreaWidget *DockArea) :
-	CFloatingDockContainer(DockArea->dockManager())
-{
-	d->DockContainer->addDockArea(DockArea);
-
-    auto TopLevelDockWidget = topLevelDockWidget();
-    if (TopLevelDockWidget)
-    {
-    	TopLevelDockWidget->emitTopLevelChanged(true);
-    }
-
-    d->DockManager->notifyWidgetOrAreaRelocation(DockArea);
-}
-
-//============================================================================
-CFloatingDockContainer::CFloatingDockContainer(CDockWidget *DockWidget) :
-	CFloatingDockContainer(DockWidget->dockManager())
-{
-	d->DockContainer->addDockWidget(CenterDockWidgetArea, DockWidget);
-    auto TopLevelDockWidget = topLevelDockWidget();
-    if (TopLevelDockWidget)
-    {
-    	TopLevelDockWidget->emitTopLevelChanged(true);
-    }
-
-    d->DockManager->notifyWidgetOrAreaRelocation(DockWidget);
-}
-
 
 //============================================================================
 CFloatingDockContainer::~CFloatingDockContainer()
@@ -773,6 +813,22 @@ CFloatingDockContainer::~CFloatingDockContainer()
 	delete d;
 }
 
+//============================================================================
+void CFloatingDockContainer::setFocusedDockWidget(CDockWidget* dockWidget)
+{
+	ADS_PRINT("CFloatingDockContainer::setFocusedDockWidget()" << dockWidget);
+	d->focusedDockWidget = dockWidget;
+	if (dockWidget)
+	{
+		d->reflectCurrentWidget(dockWidget);
+	}
+}
+
+//============================================================================
+CDockWidget* CFloatingDockContainer::getFocusedDockWidget() const
+{
+	return d->focusedDockWidget;
+}
 
 //============================================================================
 void CFloatingDockContainer::deleteContent()
@@ -838,6 +894,7 @@ void CFloatingDockContainer::changeEvent(QEvent *event)
 		break;
 
 	case QEvent::WindowStateChange:
+	ADS_PRINT("FloatingWidget::changeEvent QEvent::WindowStateChange ");
 	    // If the DockManager window is restored from minimized on Windows
 		// then the FloatingWidgets are not properly restored to maximized but
 		// to normal state.
@@ -1047,6 +1104,8 @@ void CFloatingDockContainer::showEvent(QShowEvent *event)
 void CFloatingDockContainer::startFloating(const QPoint &DragStartMousePos,
     const QSize &Size, eDragState DragState, QWidget *MouseEventHandler)
 {
+	ADS_PRINT("CFloatingDockContainer::startFloating()");
+
 #if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
     if (!isMaximized())
     {
@@ -1081,6 +1140,7 @@ void CFloatingDockContainer::startFloating(const QPoint &DragStartMousePos,
 //============================================================================
 void CFloatingDockContainer::moveFloating()
 {
+	ADS_PRINT("CFloatingDockContainer::moveFloating()");
 	int BorderSize = (frameSize().width() - size().width()) / 2;
 	const QPoint moveToPos = QCursor::pos() - d->DragStartMousePosition
 	    - QPoint(BorderSize, 0);
@@ -1164,12 +1224,17 @@ void CFloatingDockContainer::updateWindowTitle()
 		{
 			d->reflectCurrentWidget(CurrentWidget);
 		}
+		return;
 	}
-	else
+
+	if (d->focusedDockWidget)
 	{
-		d->setWindowTitle(FloatingDockContainerPrivate::floatingContainersTitle());
-		setWindowIcon(QApplication::windowIcon());
+		d->reflectCurrentWidget(d->focusedDockWidget);
+		return;
 	}
+
+	d->setWindowTitle(FloatingDockContainerPrivate::floatingContainersTitle());
+	setWindowIcon(QApplication::windowIcon());
 }
 
 //============================================================================
@@ -1218,14 +1283,33 @@ QList<CDockWidget*> CFloatingDockContainer::dockWidgets() const
 }
 
 //============================================================================
-void CFloatingDockContainer::finishDropOperation()
+void CFloatingDockContainer::hideAndDeleteLater()
 {
-	// Widget has been redocked, so it must be hidden right way (see 
+	// Widget has been redocked, so it must be hidden right away (see
 	// https://github.com/githubuser0xFFFF/Qt-Advanced-Docking-System/issues/351)
 	// but AutoHideChildren must be set to false because "this" still contains
 	// dock widgets that shall not be toggled hidden.
 	d->AutoHideChildren = false;
 	hide();
+	d->DockManager->notifyFloatingWidgetDelete(this);
+	deleteLater();
+}
+
+//============================================================================
+void CFloatingDockContainer::finishDropOperation()
+{
+	// Widget has been redocked, so it must be hidden right way (see
+	// https://github.com/githubuser0xFFFF/Qt-Advanced-Docking-System/issues/351)
+	// but AutoHideChildren must be set to false because "this" still contains
+	// dock widgets that shall not be toggled hidden.
+	d->AutoHideChildren = false;
+	hide();
+	// Rebased note: emit the lifecycle notification before scheduling
+	// the deferred deletion, matching hideAndDeleteLater() on the source branch
+	if (d->DockManager)
+	{
+		d->DockManager->notifyFloatingWidgetDelete(this);
+	}
 	// The floating widget will be deleted now. Ensure, that the destructor
 	// of the floating widget does not delete any dock areas that have been
 	// moved to a new container - simply remove all dock areas before deleting
@@ -1524,7 +1608,7 @@ bool CFloatingDockContainer::event(QEvent *e)
 		if (e->type() == QEvent::NonClientAreaMouseButtonPress && QGuiApplication::mouseButtons().testFlag(Qt::LeftButton))
 #endif
 		{
-			ADS_PRINT("FloatingWidget::event Event::NonClientAreaMouseButtonPress" << e->type());
+			ADS_PRINT("CFloatingDockContainer::event Event::NonClientAreaMouseButtonPress" << e->type());
 			d->DragStartPos = pos();
 			d->setState(DraggingMousePressed);
 		}
@@ -1535,11 +1619,12 @@ bool CFloatingDockContainer::event(QEvent *e)
 		switch (e->type())
 		{
 		case QEvent::NonClientAreaMouseButtonDblClick:
-			ADS_PRINT("FloatingWidget::event QEvent::NonClientAreaMouseButtonDblClick");
+			ADS_PRINT("CFloatingDockContainer::event QEvent::NonClientAreaMouseButtonDblClick");
 			d->setState(DraggingInactive);
 			break;
 
 		case QEvent::Resize:
+		ADS_PRINT("CFloatingDockContainer::event() QEvent::Resize");
 			// If the first event after the mouse press is a resize event, then
 			// the user resizes the window instead of dragging it around.
 			// But there is one exception. If the window is maximized,
@@ -1562,7 +1647,7 @@ bool CFloatingDockContainer::event(QEvent *e)
 	case DraggingFloatingWidget:
 		if (e->type() == QEvent::NonClientAreaMouseButtonRelease)
 		{
-			ADS_PRINT("FloatingWidget::event QEvent::NonClientAreaMouseButtonRelease");
+			ADS_PRINT("CFloatingDockContainer::event QEvent::NonClientAreaMouseButtonRelease");
 			d->titleMouseReleaseEvent();
 		}
 		break;
@@ -1581,6 +1666,7 @@ bool CFloatingDockContainer::event(QEvent *e)
 //============================================================================
 void CFloatingDockContainer::moveEvent(QMoveEvent *event)
 {
+	ADS_PRINT("CFloatingDockContainer::moveEvent()");
 	QWidget::moveEvent(event);
 	switch (d->DraggingState)
 	{
@@ -1620,10 +1706,17 @@ void CFloatingDockContainer::onMaximizeRequest()
 	}
 }
 
+//============================================================================
+void CFloatingDockContainer::onMinimizeRequest()
+{
+	showMinimized();
+}
+
 
 //============================================================================
 void CFloatingDockContainer::showNormal(bool fixGeometry)
 {
+	ADS_PRINT("CFloatingDockContainer::showNormal()");
     if ( (windowState() & Qt::WindowMaximized) != 0 ||
          (windowState() & Qt::WindowFullScreen) != 0)
 	{
@@ -1644,6 +1737,7 @@ void CFloatingDockContainer::showNormal(bool fixGeometry)
 //============================================================================
 void CFloatingDockContainer::showMaximized()
 {
+	ADS_PRINT("CFloatingDockContainer::showMaximized()");
 	Super::showMaximized();
 	if (d->TitleBar)
 	{
@@ -1663,8 +1757,11 @@ bool CFloatingDockContainer::isMaximized() const
 void CFloatingDockContainer::show()
 {
 	// Prevent this window from showing in the taskbar and pager (alt+tab)
-	internal::xcb_add_prop(true, winId(), "_NET_WM_STATE", "_NET_WM_STATE_SKIP_TASKBAR");
-	internal::xcb_add_prop(true, winId(), "_NET_WM_STATE", "_NET_WM_STATE_SKIP_PAGER");
+	if (!CDockManager::testConfigFlag(CDockManager::FloatingContainerIndependent))
+	{
+		internal::xcb_add_prop(true, winId(), "_NET_WM_STATE", "_NET_WM_STATE_SKIP_TASKBAR");
+		internal::xcb_add_prop(true, winId(), "_NET_WM_STATE", "_NET_WM_STATE_SKIP_PAGER");
+	}
 	Super::show();
 }
 
@@ -1672,6 +1769,7 @@ void CFloatingDockContainer::show()
 //============================================================================
 void CFloatingDockContainer::resizeEvent(QResizeEvent *event)
 {
+	ADS_PRINT("CFloatingDockContainer::resizeEvent()");
 	d->IsResizing = true;
 	Super::resizeEvent(event);
 }
@@ -1680,6 +1778,7 @@ void CFloatingDockContainer::resizeEvent(QResizeEvent *event)
 //============================================================================
 void CFloatingDockContainer::moveEvent(QMoveEvent *event)
 {
+	ADS_PRINT("CFloatingDockContainer::moveEvent()");
 	Super::moveEvent(event);
 	// On Wayland, the global cursor position is not available and the
 	// compositor does not report window moves, so the docking via window
@@ -1702,9 +1801,11 @@ bool CFloatingDockContainer::event(QEvent *e)
 	switch (e->type())
 	{
 	case QEvent::WindowActivate:
+	ADS_PRINT("CFloatingDockContainer::event QEvent::WindowActivate");
         d->MousePressed = false;
 		break;
 	case QEvent::WindowDeactivate:
+	ADS_PRINT("CFloatingDockContainer::event QEvent::WindowDeactivate");
         d->MousePressed = true;
 		break;
 	default:

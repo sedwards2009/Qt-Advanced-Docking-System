@@ -31,6 +31,7 @@
 #include <AutoHideDockContainer.h>
 #include "FloatingDragPreview.h"
 #include "ElidingLabel.h"
+#include "DockComponentsFactory.h"
 #include "DockWidgetTab.h"
 
 #include <QBoxLayout>
@@ -88,6 +89,8 @@ struct DockWidgetTabPrivate
 	 */
 	void createLayout();
 
+	void updateTitleLabel();
+
 	/**
 	 * Moves the tab depending on the position in the given mouse event
 	 */
@@ -123,6 +126,14 @@ struct DockWidgetTabPrivate
 	bool testConfigFlag(CDockManager::eConfigFlag Flag) const
 	{
 		return CDockManager::testConfigFlag(Flag);
+	}
+
+	/**
+	 * Convenience function for access to dock manager components factory
+	 */
+	QSharedPointer<ads::CDockComponentsFactory> componentsFactory() const
+	{
+		return DockWidget ? DockWidget->dockManager()->componentsFactory() : CDockComponentsFactory::factory();
 	}
 
 	/**
@@ -172,7 +183,7 @@ struct DockWidgetTabPrivate
 	{
 		if (CreateContainer)
 		{
-			return new CFloatingDockContainer(Widget);
+			return componentsFactory()->createCFloatingDockContainer(Widget);
 		}
 		else
 		{
@@ -288,7 +299,13 @@ void DockWidgetTabPrivate::createLayout()
 	Layout->addSpacing(qRound(Spacing * 4.0 / 3.0));
 	Layout->setAlignment(Qt::AlignCenter);
 
-	TitleLabel->setVisible(true);
+	updateTitleLabel();
+}
+
+//============================================================================
+void DockWidgetTabPrivate::updateTitleLabel()
+{
+	TitleLabel->setVisible(CDockManager::testConfigFlag(CDockManager::DockWidgetTabTitle));
 }
 
 //============================================================================
@@ -592,14 +609,23 @@ void CDockWidgetTab::mouseMoveEvent(QMouseEvent* ev)
 //============================================================================
 void CDockWidgetTab::contextMenuEvent(QContextMenuEvent* ev)
 {
-	ev->accept();
 	if (d->isDraggingState(DraggingFloatingWidget))
 	{
+		ev->accept();
 		return;
 	}
 
-    auto Menu = buildContextMenu(nullptr);
 	d->saveDragStartMousePosition(ev->globalPos());
+
+	if (!CDockManager::testConfigFlag(CDockManager::DockWidgetTabContextMenu))
+	{
+		Super::contextMenuEvent(ev);
+		return;
+	}
+
+	ev->accept();
+
+    auto Menu = buildContextMenu(nullptr);
 	Menu->exec(ev->globalPos());
 }
 

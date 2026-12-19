@@ -62,6 +62,7 @@ private:
 	friend class CDockManager;
 	friend class CAutoHideDockContainer;
 	void onDockWidgetFeaturesChanged();
+	void updateTitleLabel();
 
 private Q_SLOTS:
 	void detachDockWidget();
@@ -80,6 +81,7 @@ protected:
 	virtual void mouseDoubleClickEvent(QMouseEvent *event) override;
 
 public:
+
 	using Super = QFrame;
 	/**
 	 * Default Constructor
