@@ -775,7 +775,13 @@ void CDockOverlay::hideEvent(QHideEvent* e)
 	d->Cross->hide();
 	QFrame::hideEvent(e);
 #if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
-	window()->close();
+	// Only close ourselves when this overlay really is its own (stray frameless)
+	// window. When it has been reparented into an application window during a
+	// Wayland drag preview, window() IS that real window - closing it would
+	// hide/destroy all dock widgets of the container via closeEvent().
+	if (!parentWidget()) {
+		window()->close();
+	}
 #endif
 }
 
